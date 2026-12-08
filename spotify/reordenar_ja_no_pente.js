@@ -66,6 +66,10 @@
 
   try {
     let token = window.SPOTIFY_TOKEN || null;
+    if (!token && location.hostname !== "open.spotify.com") {
+      token = (prompt("Cole o token do Spotify (gerado pelo bookmarklet pegar_token):") || "").trim().replace(/^Bearer\s+/i, "");
+      if (!token) throw new Error("sem token.");
+    }
     if (!token) {
       log("Capturando o token da sua sessão...\nSe demorar, toque em algo no player (abrir uma playlist, buscar, dar play).");
       token = await grabToken();
@@ -73,10 +77,14 @@
     log("Token OK.");
 
     const api = async (path, opts = {}) => {
-      const r = await fetch("https://api.spotify.com/v1" + path, {
-        ...opts,
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }
-      });
+      const headers = { Authorization: "Bearer " + token };
+      if (opts.body) headers["Content-Type"] = "application/json";
+      let r;
+      try {
+        r = await fetch("https://api.spotify.com/v1" + path, { ...opts, headers });
+      } catch (e) {
+        throw new Error(`rede bloqueada (${e.message}). Provável CSP do open.spotify.com ou bloqueador de conteúdo: rode pelo fluxo de 2 passos (pegar_token + example.com).`);
+      }
       if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 200));
       return r.status === 204 ? null : r.json();
     };
