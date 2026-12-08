@@ -10,9 +10,7 @@ const N=s=>s.normalize("NFKD").replace(/[\u0300-\u036f'\u2019]/g,"").toLowerCase
 const T=()=>new Promise((res,rej)=>{const F=window.fetch,H=XMLHttpRequest.prototype.setRequestHeader;let d=0;const R=()=>{window.fetch=F;XMLHttpRequest.prototype.setRequestHeader=H};const C=v=>{if(!d&&v&&/^Bearer /i.test(v)){d=1;R();res(v.slice(7))}};window.fetch=function(i,o){try{const h=o&&o.headers;if(h instanceof Headers)C(h.get("authorization"));else if(Array.isArray(h)){const p=h.find(x=>/^authorization$/i.test(x[0]));if(p)C(p[1])}else if(h)C(h.authorization||h.Authorization);if(i instanceof Request)C(i.headers.get("authorization"))}catch(e){}return F.apply(this,arguments)};XMLHttpRequest.prototype.setRequestHeader=function(k,v){if(/^authorization$/i.test(k))C(v);return H.apply(this,arguments)};setTimeout(()=>{if(!d){d=1;R();rej(Error("sem token em 60s"))}},6e4)});
 try{
 if(!location.pathname.includes(P))throw Error("abra a playlist primeiro");
-L("Pegando token... toque em algo no player se demorar");
-const tk=window.SPOTIFY_TOKEN||await T();
-L("Token OK. Rolando a lista...");
+const tkP=window.SPOTIFY_TOKEN?Promise.resolve(window.SPOTIFY_TOKEN):T();tkP.catch(()=>{});L("Rolando a lista...");
 const g=document.querySelector('[data-testid="playlist-tracklist"]')||document.querySelector('[role="grid"]');
 if(!g)throw Error("lista de faixas nao encontrada");
 const tot=parseInt(g.getAttribute("aria-rowcount")||"0",10)-1;
@@ -28,11 +26,10 @@ f.push(...k.values());
 if(miss.length)L("Nao achadas: "+miss.join(", "));
 if(tr.map(t=>t.u).sort().join()!=f.map(t=>t.u).sort().join())throw Error("conjunto mudou, abortado");
 const bk=JSON.stringify(tr.map(t=>t.u));try{localStorage.setItem("backup_ja_no_pente",bk)}catch(e){}console.log("BACKUP",bk);
-L(f.map((t,i)=>i+1+". "+t.n).join("\n"));
-if(!confirm("Aplicar nova ordem nas "+f.length+" faixas?")){L("Cancelado");return}
+L("Nova ordem: "+f.slice(0,3).map(t=>t.n).join(", ")+"...");
 const put=async(ep,at=0)=>{const r=await fetch("https://api.spotify.com/v1/playlists/"+P+"/"+ep,{method:"PUT",headers:{Authorization:"Bearer "+tk,"Content-Type":"application/json"},body:JSON.stringify({uris:f.map(t=>t.u)})});if(r.status==429&&at<5){const ra=+(r.headers.get("retry-after")||0),w=Math.max(ra,5*2**at);if(w>600)throw Error("429: esperar "+Math.round(ra/60)+" min");L("429, esperando "+w+"s");await S(w*1e3);return put(ep,at+1)}return r};
 let r=await put("items");if(r.status==404||r.status==410)r=await put("tracks");
 if(!r.ok)throw Error(r.status+" "+(await r.text()).slice(0,200));
 L("PRONTO! Recarregue a pagina.");
 }catch(e){L("ERRO: "+e.message)}
-})();
+D.setAttribute("data-jnp-done","1")})();
