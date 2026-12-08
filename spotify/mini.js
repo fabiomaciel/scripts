@@ -6,7 +6,7 @@ b.style.cssText="position:fixed;z-index:2147483647;left:8px;right:8px;bottom:8px
 document.body.appendChild(b);
 const L=m=>{b.textContent+=m+"\n";b.scrollTop=1e9};
 const S=ms=>new Promise(r=>setTimeout(r,ms));
-const N=s=>s.normalize("NFKD").replace(/[̀-ͯ'’]/g,"").toLowerCase().replace(/\s*\(.*?\)/g,"").replace(/\s+-\s+.*$/,"").replace(/[^a-z0-9]+/g," ").trim();
+const N=s=>s.normalize("NFKD").replace(/[\u0300-\u036f'\u2019]/g,"").toLowerCase().replace(/\s*\(.*?\)/g,"").replace(/\s+-\s+.*$/,"").replace(/[^a-z0-9]+/g," ").trim();
 const T=()=>new Promise((res,rej)=>{const F=window.fetch,H=XMLHttpRequest.prototype.setRequestHeader;let d=0;const R=()=>{window.fetch=F;XMLHttpRequest.prototype.setRequestHeader=H};const C=v=>{if(!d&&v&&/^Bearer /i.test(v)){d=1;R();res(v.slice(7))}};window.fetch=function(i,o){try{const h=o&&o.headers;if(h instanceof Headers)C(h.get("authorization"));else if(Array.isArray(h)){const p=h.find(x=>/^authorization$/i.test(x[0]));if(p)C(p[1])}else if(h)C(h.authorization||h.Authorization);if(i instanceof Request)C(i.headers.get("authorization"))}catch(e){}return F.apply(this,arguments)};XMLHttpRequest.prototype.setRequestHeader=function(k,v){if(/^authorization$/i.test(k))C(v);return H.apply(this,arguments)};setTimeout(()=>{if(!d){d=1;R();rej(Error("sem token em 60s"))}},6e4)});
 try{
 if(!location.pathname.includes(P))throw Error("abra a playlist primeiro");
