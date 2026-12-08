@@ -36,6 +36,9 @@
   document.body.appendChild(box);
   const log = (m) => { box.textContent += m + "\n"; box.scrollTop = box.scrollHeight; console.log(m); };
 
+  const violations = [];
+  document.addEventListener("securitypolicyviolation", (e) => violations.push(`${e.violatedDirective} -> ${e.blockedURI}`));
+
   const norm = (s) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/\s*\(.*?\)/g, "").replace(/\s+-\s+.*$/, "")
     .replace(/[^a-z0-9]+/g, " ").trim();
@@ -66,10 +69,6 @@
 
   try {
     let token = window.SPOTIFY_TOKEN || null;
-    if (!token && location.hostname !== "open.spotify.com") {
-      token = (prompt("Cole o token do Spotify (gerado pelo bookmarklet pegar_token):") || "").trim().replace(/^Bearer\s+/i, "");
-      if (!token) throw new Error("sem token.");
-    }
     if (!token) {
       log("Capturando o token da sua sessão...\nSe demorar, toque em algo no player (abrir uma playlist, buscar, dar play).");
       token = await grabToken();
@@ -79,11 +78,27 @@
     const api = async (path, opts = {}) => {
       const headers = { Authorization: "Bearer " + token };
       if (opts.body) headers["Content-Type"] = "application/json";
+      const url = "https://api.spotify.com/v1" + path;
       let r;
       try {
-        r = await fetch("https://api.spotify.com/v1" + path, { ...opts, headers });
-      } catch (e) {
-        throw new Error(`rede bloqueada (${e.message}). Provável CSP do open.spotify.com ou bloqueador de conteúdo: rode pelo fluxo de 2 passos (pegar_token + example.com).`);
+        r = await fetch(url, { ...opts, headers });
+      } catch (e1) {
+        log(`fetch falhou (${e1.name}: ${e1.message}), tentando via XHR...`);
+        try {
+          r = await new Promise((resolve, reject) => {
+            const x = new XMLHttpRequest();
+            x.open(opts.method || "GET", url);
+            for (const k in headers) x.setRequestHeader(k, headers[k]);
+            x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status,
+              text: async () => x.responseText, json: async () => JSON.parse(x.responseText) });
+            x.onerror = () => reject(new Error("XHR network error"));
+            x.send(opts.body || null);
+          });
+        } catch (e2) {
+          await new Promise((res) => setTimeout(res, 300));
+          throw new Error(`rede bloqueada em ${path}. fetch: ${e1.message} | xhr: ${e2.message}` +
+            (violations.length ? ` | CSP: ${violations.join("; ")}` : " | nenhuma violação de CSP registrada"));
+        }
       }
       if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 200));
       return r.status === 204 ? null : r.json();
