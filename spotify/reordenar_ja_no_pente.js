@@ -75,7 +75,8 @@
     }
     log("Token OK.");
 
-    const api = async (path, opts = {}) => {
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+    const api = async (path, opts = {}, attempt = 0) => {
       const headers = { Authorization: "Bearer " + token };
       if (opts.body) headers["Content-Type"] = "application/json";
       const url = "https://api.spotify.com/v1" + path;
@@ -90,6 +91,7 @@
             x.open(opts.method || "GET", url);
             for (const k in headers) x.setRequestHeader(k, headers[k]);
             x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status,
+              headers: { get: (h) => x.getResponseHeader(h) },
               text: async () => x.responseText, json: async () => JSON.parse(x.responseText) });
             x.onerror = () => reject(new Error("XHR network error"));
             x.send(opts.body || null);
@@ -99,6 +101,14 @@
           throw new Error(`rede bloqueada em ${path}. fetch: ${e1.message} | xhr: ${e2.message}` +
             (violations.length ? ` | CSP: ${violations.join("; ")}` : " | nenhuma violação de CSP registrada"));
         }
+      }
+      if (r.status === 429 && attempt < 5) {
+        const ra = parseInt((r.headers && r.headers.get && r.headers.get("retry-after")) || "0", 10);
+        const wait = Math.max(ra, 5 * 2 ** attempt);
+        if (wait > 600) throw new Error(`429 com Retry-After de ${ra}s (~${Math.round(ra / 60)} min). Espere e rode de novo.`);
+        log(`429 (limite de requisições). Esperando ${wait}s... (tentativa ${attempt + 1}/5)`);
+        await sleep(wait * 1000);
+        return api(path, opts, attempt + 1);
       }
       if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 200));
       return r.status === 204 ? null : r.json();
